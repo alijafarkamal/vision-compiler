@@ -10,6 +10,7 @@ opt
 sort
 vis
 *.jpg
+!image.jpg
 *.onnx
 *.o
 *.a

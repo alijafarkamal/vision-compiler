@@ -15,8 +15,38 @@ This repository contains the complete implementation of the **EdgeFlow** compile
 | Phase | Requirement | Weight | Status | Technical Implementation |
 |---|---|---|---|---|
 | **Phase 1** | **Interpreter Development** | **60%** | **Completed (5/5 Tests Pass)** | Built using **Flex & Bison only**. No intermediate code or LLVM IR is generated. Execution occurs directly inside Bison grammar actions via C++ runtime structures (`std::map`, vectors, exception signals). Binary: `edgeflow-interp`. |
-| **Phase 2** | **AOT Compiler Development** | **40%** | **Completed (5/5 Tests Pass)** | Flex lexer + Bison parser emit typed AST, perform semantic analysis and optimizations, then lower to **LLVM Intermediate Representation (`.ll`)** using LLVM 18 C++ API. Clang compiles the IR into standalone Linux native binaries linked against OpenCV runtime (`libedgeruntime.a`). Binary: `edgeflow`. |
-| **Docs** | **README.pdf & Guides** | **Mandatory** | **Completed** | Full Linux build, run, dependency, and usage instructions with code examples and complete file inventory. |
+| **Phase 2** | **AOT Compiler Development** | **40%** | **Completed (5/5 Tests Pass)** | Flex lexer + Bison parser emit typed AST, perform semantic analysis and dead-branch optimizations, then lower to **LLVM Intermediate Representation (`.ll`)** using LLVM 18 C++ API. Clang compiles the IR into standalone Linux native binaries linked against OpenCV runtime (`libedgeruntime.a`). Binary: `edgeflow`. |
+| **Docs** | **README.pdf & Guides** | **Mandatory** | **Completed** | Full Linux & Windows (WSL 2) setup, build, run, dependency, and usage instructions with code examples and complete file inventory. |
+
+---
+
+## 1.5. What This Project Does (Simple Plain-English Overview)
+
+Think of **EdgeFlow** as a custom programming language (like a small Python/C hybrid with built-in OpenCV image tools) implemented **twice**:
+
+1. **Phase 1 (`build/edgeflow-interp` — Pure Interpreter):**
+   - Reads an `.edge` file (or interactive input from `stdin`) and runs it immediately in C++ using only Flex + Bison.
+   - Supports 64-bit integers, math & logic (`and`/`or`/`not`), `choose/otherwise` (if/else), `repeat while` and `repeat ... from ... until` loops, recursive `task` functions, 1D arrays, `size(arr)`, and Insertion Sort.
+   - Vision calls (`load_image`, `resize`, etc.) print `[interp] vision stub: ...` and return `0` because Phase 1 intentionally uses zero LLVM or OpenCV libraries.
+
+2. **Phase 2 (`build/edgeflow` + `./edgeflow-run` — AOT LLVM Compiler):**
+   - Compiles `.edge` programs all the way down to native machine code using **Flex → Bison → AST → Semantic Checker → AST Optimizer → LLVM IR (`.ll`) → Clang++**.
+   - **Developer/Compiler Tools:**
+     - `--ast`: Prints the parsed Abstract Syntax Tree (`./build/edgeflow --ast examples/basic.edge`).
+     - **Semantic Diagnostics (`src/Semantic.cpp`):** Catches undeclared variables/functions, duplicate declarations, wrong argument counts, and array/scalar misuse with exact line numbers (`./build/edgeflow examples/semantic_test.edge`).
+     - **AST Optimization (`src/ast.cpp`):** Prunes statically constant top-level `choose` branches (`examples/optimize.edge`).
+   - **OpenCV Vision, GUI & Camera (`runtime/vision_runtime.cpp`):**
+     - **Image processing (Working):** `load_image`, `resize`, `grayscale`, `blur`, `save`, and `show(img)` (pops open an OpenCV GUI window titled `"EdgeFlow Vision"`). A sample colorful `image.jpg` is included in the repository root so `examples/vision.edge` works immediately after cloning.
+     - **Camera capture (Working on Linux with webcam):** `open_camera(0)` and `camera_read(cam)` capture a frame from `/dev/video0` and save `camera_frame.jpg` (`examples/camera.edge`).
+     - **ONNX AI hook (Prototype/Skeleton):** `load_model` and `detect` (`examples/ai.edge`) wrap OpenCV DNN (`readNetFromONNX` + `forward()`), but no `.onnx` model file is bundled in the repo and `edge_detect` returns `0` without drawing bounding boxes.
+
+> [!NOTE]
+> **Quickstart for Teammates & AI Coding Agents:**
+> 1. On Windows, always run inside **WSL 2 (Ubuntu 24.04 / 22.04)**—never PowerShell/CMD natively, because the project uses Linux bash scripts, `pkg-config`, Flex, Bison, LLVM 18, and OpenCV.
+> 2. Clone into your WSL Linux home directory (`cd ~ && git clone https://github.com/alijafarkamal/vision-compiler.git`), **not** `/mnt/c/...`.
+> 3. Install dependencies (`llvm-18 llvm-18-dev clang-18 flex bison build-essential cmake ninja-build libopencv-dev pkg-config`).
+> 4. Build with `cmake -S . -B build -G Ninja && cmake --build build`.
+> 5. Verify with `bash tests/run_all_tests.sh` (must print `5/5` for Phase 1 and `5/5` for Phase 2).
 
 ---
 
@@ -57,6 +87,7 @@ vision-compiler/
 ├── DEVELOPMENT.md              # Milestone tracking and development log
 ├── EdgeFlow_Compiler_Project_Proposal.pdf # Initial project proposal
 ├── edgeflow-run                # One-step script to compile and run EdgeFlow programs
+├── image.jpg                   # Sample 800x800 RGB test image for vision.edge demo
 │
 ├── interpreter/                # === Phase 1: Pure Interpreter (60%) ===
 │   ├── interpreter.y           # Bison grammar with direct C++ in-memory execution
@@ -119,9 +150,45 @@ vision-compiler/
 
 ---
 
-## 4. Installing Required Dependencies (Linux)
+## 4. Installing Required Dependencies (Linux & Windows WSL 2)
 
-The project is built and tested on **Ubuntu Linux (22.04 / 24.04 LTS)**.
+The project is built and tested on **Ubuntu Linux (22.04 / 24.04 LTS)**. Teammates on **Windows 10 / 11** should run inside **WSL 2 (Ubuntu)** so all Linux toolchains (`flex`, `bison`, `llvm-18`, `clang-18`, `libopencv-dev`, bash scripts) work identically.
+
+### Option A: Windows 10 / 11 Teammates (Step-by-Step via WSL 2 Ubuntu)
+
+1. **Install WSL 2 + Ubuntu** (run once in **Windows PowerShell as Administrator**, then reboot if prompted):
+   ```powershell
+   wsl --install -d Ubuntu-24.04
+   ```
+2. **Open the "Ubuntu 24.04" terminal** from the Start Menu and clone into your Linux home folder (faster and avoids Windows file-permission issues):
+   ```bash
+   cd ~
+   git clone https://github.com/alijafarkamal/vision-compiler.git
+   cd vision-compiler
+   ```
+3. **Install all dependencies in one command** inside Ubuntu:
+   ```bash
+   sudo apt-get update && sudo apt-get install -y \
+     llvm-18 llvm-18-dev clang-18 \
+     flex bison build-essential \
+     cmake ninja-build libopencv-dev pkg-config
+   ```
+4. **Build and run tests:**
+   ```bash
+   cmake -S . -B build -G Ninja && cmake --build build
+   bash tests/run_all_tests.sh
+   ```
+5. **Viewing output images & GUI on Windows WSL:**
+   - **Windows 11 (WSLg built-in):** OpenCV `show(img);` windows and `xdg-open result.jpg` open directly on your Windows desktop.
+   - **Windows 10 (no X server):** Run `./edgeflow-run examples/vision.edge` and open the saved output in Windows Explorer via:
+     ```bash
+     explorer.exe result.jpg
+     ```
+   - **Webcam (`examples/camera.edge`):** WSL 2 does not pass through laptop webcams by default without [`usbipd-win`](https://learn.microsoft.com/en-us/windows/wsl/connect-usb); all other features (Phase 1, Phase 2, sorting, semantic checks, AST optimizer, image pipeline) work out of the box in WSL.
+
+---
+
+### Option B: Native Ubuntu / Debian Linux
 
 ### Step 1: Install Core Build Tools & Phase 1 Dependencies
 ```bash
@@ -138,14 +205,14 @@ sudo apt-get install -y llvm-18 llvm-18-dev clang-18 libopencv-dev pkg-config
 ```bash
 flex --version          # e.g., flex 2.6.4
 bison --version         # e.g., bison 3.8.2
-cmake --version         # e.g., cmake 3.22 or newer
-clang++ --version       # e.g., clang version 18.1.3
-llvm-config --version   # e.g., 18.1.3
-pkg-config --modversion opencv4 # e.g., 4.5.4 or 4.6.0
+cmake --version         # e.g., cmake 3.28.3
+clang-18 --version      # e.g., Ubuntu clang version 18.1.3
+llvm-config-18 --version # e.g., 18.1.3
+pkg-config --modversion opencv4 # e.g., 4.6.0
 ```
 
 > [!NOTE]
-> Phase 1 (`edgeflow-interp`) has **zero dependency on LLVM or OpenCV**. If LLVM is not present on the target system, CMake automatically configures and builds Phase 1 without errors.
+> Phase 1 (`edgeflow-interp`) has **zero dependency on LLVM or OpenCV**. If `llvm-18-dev` or `libopencv-dev` is not present on the target system, CMake automatically skips Phase 2 and builds Phase 1 without errors.
 
 ---
 
@@ -268,14 +335,12 @@ Program
         NumberExpr(2)
   Emit
     VariableExpr(c)
+  VarDecl(d)
+    BinaryExpr(==)
+      VariableExpr(c)
+      NumberExpr(50)
   Emit
-    BinaryExpr(and)
-      BinaryExpr(>)
-        VariableExpr(c)
-        NumberExpr(30)
-      BinaryExpr(==)
-        VariableExpr(a)
-        NumberExpr(10)
+    VariableExpr(d)
 ```
 
 ---
@@ -507,16 +572,23 @@ Compiling with `edgeflow` detects that condition `0` is statically false, prunes
 
 ---
 
-### 8. Computer Vision Pipeline (`examples/vision.edge`)
-Phase 2 includes an OpenCV C++ runtime library (`runtime/vision_runtime.cpp`) supporting image operations:
+### 8. Computer Vision Pipeline, GUI Window & Camera (`examples/vision.edge`, `examples/camera.edge`)
+Phase 2 includes an OpenCV C++ runtime library (`runtime/vision_runtime.cpp`) supporting image processing, GUI display, and camera capture:
 ```edge
-make img := load_image("image.jpg");
-make rsz := resize(img, 300, 300);
-make gray := grayscale(rsz);
-make blr := blur(gray, 5);
-save(blr, "result.jpg");
+frame img := load_image("image.jpg");
+img := resize(img, 640, 480);
+grayscale(img);
+blur(img, 5);
+save(img, "result.jpg");
 ```
-When compiled with `edgeflow`, function calls map directly to OpenCV runtime routines (`edge_load_image`, `edge_resize`, `edge_grayscale`, `edge_blur`, `edge_save`).
+Run it directly on the included sample `image.jpg`:
+```bash
+./edgeflow-run examples/vision.edge
+xdg-open result.jpg
+```
+- **Live OpenCV GUI Window:** Call `show(img);` in an `.edge` file to open an OpenCV window titled `"EdgeFlow Vision"` (press any key to close it).
+- **Webcam Capture (`examples/camera.edge`):** `open_camera(0)` and `camera_read(cam)` capture a frame from `/dev/video0` and save `camera_frame.jpg`.
+- **AI / ONNX Skeleton (`examples/ai.edge`):** Compiles calls to `edge_load_model` and `edge_detect` (OpenCV DNN prototype; requires providing a valid `.onnx` model file).
 
 ---
 
